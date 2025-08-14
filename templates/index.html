@@ -1,9 +1,8 @@
-{% extends "layout.html" %}
-{% block title %}検索{% endblock %}
-{% block content %}
+{{define "title"}}検索{{end}}
+{{define "content"}}
     <h1>Pixiv小説検索</h1>
-    <form action="{{ url_for('search') }}" method="get">
+    <form action="/search" method="get">
         <input type="text" name="q" size="25" autofocus>
         <input type="submit" value="検索">
     </form>
-{% endblock %}
+{{end}}

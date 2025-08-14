@@ -1,13 +1,12 @@
-{% extends "layout.html" %}
-{% block title %}{{ title }}{% endblock %}
-{% block content %}
-    <h2>{{ title }}</h2>
-    <p>作者: {{ user_name }}</p>
+{{define "title"}}{{.Title}}{{end}}
+{{define "content"}}
+    <h2>{{.Title}}</h2>
+    <p>作者: {{.UserName}}</p>
     <a href="javascript:history.back()">« 戻る</a>
     <hr>
     <div class="novel-content">
-        {{ content|safe }}
+        {{.Content}}
     </div>
     <hr>
     <a href="javascript:history.back()">« 戻る</a>
-{% endblock %}
+{{end}}

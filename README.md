@@ -3,16 +3,18 @@
 Pixivに投稿された小説を検索・閲覧するためのWebアプリケーション
 
 # 利用方法
-依存関係のインストール:
+ビルド:
 ```bash
-pip install -r requirements.txt
+go build
 ```
 
 実行:
 ```bash
-python app.py
+./pixiv-reader
 ```
 ポート番号:5005
+
+小説の閲覧にはGoogle ChromeまたはChromiumが必要です。標準的なコマンド名で見つからない場合は、`CHROME_PATH`環境変数でChromeの実行ファイルのパスを指定してください。
 
 3 利用に当たって
 

@@ -1,33 +1,32 @@
-{% extends "layout.html" %}
-{% block title %}「{{ query }}」の検索結果{% endblock %}
-{% block content %}
-    <h1>「{{ query }}」<br>検索結果 ({{ total }}件)</h1>
-    <a href="{{ url_for('index') }}">« 検索に戻る</a>
+{{define "title"}}「{{.Query}}」の検索結果{{end}}
+{{define "content"}}
+    <h1>「{{.Query}}」<br>検索結果 ({{.Total}}件)</h1>
+    <a href="/">« 検索に戻る</a>
     <hr>
-    {% if novels %}
+    {{if .Novels}}
         <ul class="novel-list">
-        {% for novel in novels %}
+        {{range .Novels}}
             <li>
-                <a href="{{ url_for('novel', novel_id=novel.id) }}">{{ novel.title }}</a>
+                <a href="/novel/{{.ID}}">{{.Title}}</a>
                 <div class="novel-meta">
-                    作者: {{ novel.userName }} | {{ novel.wordCount }}字
+                    作者: {{.UserName}} | {{.WordCount}}字
                 </div>
             </li>
-        {% endfor %}
+        {{end}}
         </ul>
-    {% else %}
+    {{else}}
         <p>作品が見つかりませんでした。</p>
-    {% endif %}
+    {{end}}
 
     <div class="pagination">
-        {% if current_page > 1 %}
-            <a href="{{ url_for('search', q=query, p=current_page - 1) }}"><< 前のページ</a>
-        {% endif %}
+        {{if gt .CurrentPage 1}}
+            <a href="{{.PrevURL}}">&lt;&lt; 前のページ</a>
+        {{end}}
         
-        - {{ current_page }} -
+        - {{.CurrentPage}} -
 
-        {% if has_next %}
-             <a href="{{ url_for('search', q=query, p=current_page + 1) }}">次のページ >></a>
-        {% endif %}
+        {{if .HasNext}}
+             <a href="{{.NextURL}}">次のページ >></a>
+        {{end}}
     </div>
-{% endblock %}
+{{end}}
