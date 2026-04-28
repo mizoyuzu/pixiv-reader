@@ -2,7 +2,7 @@
 {% block title %}「{{ query }}」の検索結果{% endblock %}
 {% block content %}
     <h1>「{{ query }}」<br>検索結果 ({{ total }}件)</h1>
-    <a href="{{ url_for('index') }}">« 検索に戻る</a>
+    <a href="{{ url_for('index') }}">« ホームへ戻る</a>
     <hr>
     {% if novels %}
         <ul class="novel-list">

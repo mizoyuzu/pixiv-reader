@@ -1,49 +1,77 @@
-import json
+import re
 import traceback
 from urllib.parse import quote
-import atexit
-import time
-import asyncio # Flaskとrequests-html/seleniumの非同期処理の互換性のために必要
 
 import requests
 from flask import Flask, render_template, request, redirect, url_for
-from bs4 import BeautifulSoup
-
-# selenium関連のライブラリをインポート
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service as ChromeService
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.options import Options
-# ↓↓↓ 前回追加し忘れたimport文 ↓↓↓
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
-
 
 app = Flask(__name__)
 
 # --- 定数定義 ---
 SEARCH_API_URL = "https://www.pixiv.net/ajax/search/novels/{}?word={}&order=date_d&mode=all&p={}"
-NOVEL_PAGE_URL = "https://www.pixiv.net/novel/show.php?id={}"
+NOVEL_API_URL = "https://www.pixiv.net/ajax/novel/{}"
+RANKING_API_URL = "https://www.pixiv.net/ranking.php?mode={}&content=novel&format=json&p={}"
+RECOMMEND_API_URL = "https://www.pixiv.net/ajax/top/novel?mode=all"
+
 HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36',
+    'Referer': 'https://www.pixiv.net/',
 }
 
-# --- Selenium WebDriverの初期設定 ---
-chrome_options = Options()
-chrome_options.add_argument("--headless")
-chrome_options.add_argument("--window-size=1920x1080")
-chrome_options.add_argument(f"user-agent={HEADERS['User-Agent']}")
+RANKING_MODES = {
+    'daily':   'デイリー',
+    'weekly':  'ウィークリー',
+    'monthly': 'マンスリー',
+    'rookie':  '新人',
+}
 
-try:
-    service = ChromeService()
-    driver = webdriver.Chrome(service=service, options=chrome_options)
-except Exception:
-    print("Default ChromeService failed, falling back to WebDriverManager...")
-    driver = webdriver.Chrome(service=ChromeService(ChromeDriverManager().install()), options=chrome_options)
 
-print("ChromeDriver is ready.")
+# --- pixivノベルマークアップ → HTML変換 ---
+
+def pixiv_to_html(text):
+    """pixivノベルの独自マークアップをHTMLに変換して返す。"""
+    if not text:
+        return ''
+
+    pages = text.split('[newpage]')
+    html_pages = []
+
+    for page_num, page_text in enumerate(pages, start=1):
+        html_parts = []
+        if page_num > 1:
+            html_parts.append(
+                f'<hr class="page-break">'
+                f'<p class="page-num">- {page_num} -</p>'
+            )
+
+        for line in page_text.splitlines():
+            # [chapter:タイトル] → <h2>
+            line = re.sub(
+                r'\[chapter:(.*?)\]',
+                lambda m: f'<h2>{m.group(1)}</h2>',
+                line,
+            )
+            # [[rb:漢字>読み]] → <ruby>
+            line = re.sub(
+                r'\[\[rb:(.*?)>(.*?)\]\]',
+                lambda m: f'<ruby>{m.group(1)}<rt>{m.group(2)}</rt></ruby>',
+                line,
+            )
+            # [[jumpuri:テキスト>URL]] → <a>
+            line = re.sub(
+                r'\[\[jumpuri:(.*?)>(.*?)\]\]',
+                lambda m: f'<a href="{m.group(2)}" rel="noopener noreferrer">{m.group(1)}</a>',
+                line,
+            )
+            # 画像タグはこのビューアでは非表示（画像埋め込みはブラウザ閲覧を要するため）
+            line = re.sub(r'\[pixivimage:\d+(?:-\d+)?\]', '[画像]', line)
+            line = re.sub(r'\[uploadedimage:\d+\]', '[画像]', line)
+
+            html_parts.append(f'<p>{line}</p>')
+
+        html_pages.append('\n'.join(html_parts))
+
+    return '\n'.join(html_pages)
 
 
 # --- ルーティング ---
@@ -80,83 +108,123 @@ def search():
         traceback.print_exc()
         return render_template('error.html', message=f"検索中にエラーが発生しました: {e}")
 
-    return render_template('search.html', 
-        novels=novels, 
-        query=query, 
-        current_page=page, 
+    return render_template('search.html',
+        novels=novels,
+        query=query,
+        current_page=page,
         has_next=has_next,
-        total=total
+        total=total,
     )
 
 
 @app.route('/novel/<novel_id>')
 def novel(novel_id):
-    """小説の本文を表示するページ（Seleniumによるページめくり対応版）"""
-    page_url = NOVEL_PAGE_URL.format(novel_id)
-    all_pages_html = [] # 全ページの本文HTMLを格納するリスト
-    
+    """小説の本文を表示するページ（pixiv AJAX APIを直接利用）"""
+    api_url = NOVEL_API_URL.format(novel_id)
+
     try:
-        print(f"Fetching novel ID: {novel_id}")
-        driver.get(page_url)
+        response = requests.get(api_url, headers=HEADERS)
+        response.raise_for_status()
+        data = response.json()
 
-        # --- タイトルと作者名の取得（最初のページで一度だけ行う） ---
-        WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.TAG_NAME, "title")))
-        title_string = driver.title.replace(' - pixiv', '')
-        parts = title_string.split(' - ')
-        title = parts[0].strip()
-        user_name = parts[1].replace('の小説', '').strip() if len(parts) > 1 else "不明"
+        if data.get('error'):
+            return render_template('error.html', message=f"APIエラー: {data.get('message', '不明なエラー')}")
 
-        page_count = 1
-        while True:
-            print(f"Processing page {page_count}...")
-            # 本文コンテナが表示されるまで待機
-            wait = WebDriverWait(driver, 10)
-            wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "main.sc-8d5ac044-7")))
+        body = data['body']
+        title = body.get('title', '不明')
+        user_name = body.get('userName', '不明')
+        word_count = body.get('characterCount', 0)
+        raw_text = body.get('content', '')
+        content = pixiv_to_html(raw_text)
 
-            soup = BeautifulSoup(driver.page_source, 'lxml')
-            
-            novel_body_container = soup.find('main', class_='sc-8d5ac044-7')
-            if novel_body_container:
-                if page_count > 1:
-                    all_pages_html.append(f'<hr style="margin: 2em 0; border-top: 1px dashed #ccc;"><p style="text-align:center; color:#888;">- {page_count} -</p>')
-                
-                content_tags = novel_body_container.find_all(['h2', 'p'])
-                for tag in content_tags:
-                    for span in tag.find_all('span', class_='text-count'):
-                        span.unwrap()
-                    all_pages_html.append(str(tag))
-
-            # --- 「次へ」ボタンを探してクリック ---
-            try:
-                next_button = driver.find_element(By.CSS_SELECTOR, 'div[direction="next"] button')
-                if next_button.is_enabled():
-                    next_button.click()
-                    page_count += 1
-                    time.sleep(1.5) # ページ遷移とJSの再描画を確実に待つ
-                else:
-                    print("Next button is disabled. Reached the last page.")
-                    break
-            except NoSuchElementException:
-                print("Next button not found. Reached the last page.")
-                break
-
-        content = "".join(all_pages_html)
         if not content.strip():
-            raise ValueError("本文コンテンツの取得に失敗しました。")
+            raise ValueError("本文コンテンツの取得に失敗しました。ログインが必要な作品の可能性があります。")
 
     except Exception as e:
         traceback.print_exc()
         return render_template('error.html', message=f"ページの解析に失敗しました: {e}")
 
-    return render_template('novel.html', 
-        title=title, 
-        user_name=user_name, 
-        content=content
+    return render_template('novel.html',
+        title=title,
+        user_name=user_name,
+        word_count=word_count,
+        content=content,
     )
 
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5005, debug=False) # デプロイを考慮し、通常はFalse
+@app.route('/ranking')
+def ranking():
+    """ランキング一覧ページ（デイリー/ウィークリー/マンスリー/新人）"""
+    mode = request.args.get('mode', 'daily')
+    page = request.args.get('p', 1, type=int)
 
-# アプリケーション終了時にブラウザを閉じる
-atexit.register(lambda: driver.quit())
+    if mode not in RANKING_MODES:
+        mode = 'daily'
+
+    api_url = RANKING_API_URL.format(mode, page)
+
+    try:
+        response = requests.get(api_url, headers=HEADERS)
+        response.raise_for_status()
+        data = response.json()
+
+        novels = []
+        for item in data.get('contents', []):
+            novels.append({
+                'id': str(item.get('illust_id', '')),
+                'title': item.get('title', ''),
+                'userName': item.get('user_name', ''),
+                'wordCount': item.get('word_count', 0),
+                'rank': item.get('rank', 0),
+            })
+
+        has_next = data.get('next', False)
+
+    except Exception as e:
+        traceback.print_exc()
+        return render_template('error.html', message=f"ランキングの取得中にエラーが発生しました: {e}")
+
+    return render_template('ranking.html',
+        novels=novels,
+        mode=mode,
+        mode_label=RANKING_MODES[mode],
+        ranking_modes=RANKING_MODES,
+        current_page=page,
+        has_next=has_next,
+    )
+
+
+@app.route('/recommend')
+def recommend():
+    """おすすめ小説一覧ページ"""
+    try:
+        response = requests.get(RECOMMEND_API_URL, headers=HEADERS)
+        response.raise_for_status()
+        data = response.json()
+
+        if data.get('error'):
+            return render_template('error.html', message=f"APIエラー: {data.get('message', '不明なエラー')}")
+
+        # thumbnails の novelIds と entities.novel から小説情報を組み立てる
+        thumbnails = data['body'].get('thumbnails', {})
+        novel_list_raw = thumbnails.get('novel', [])
+
+        novels = []
+        for item in novel_list_raw:
+            novels.append({
+                'id': str(item.get('id', '')),
+                'title': item.get('title', ''),
+                'userName': item.get('userName', ''),
+                # おすすめAPIはフィールド名が揺れるため両方チェック
+                'wordCount': item.get('characterCount', item.get('wordCount', 0)),
+            })
+
+    except Exception as e:
+        traceback.print_exc()
+        return render_template('error.html', message=f"おすすめの取得中にエラーが発生しました: {e}")
+
+    return render_template('recommend.html', novels=novels)
+
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5005, debug=False)

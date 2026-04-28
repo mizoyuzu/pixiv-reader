@@ -2,7 +2,7 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
     <h2>{{ title }}</h2>
-    <p>作者: {{ user_name }}</p>
+    <p class="novel-meta">作者: {{ user_name }}{% if word_count %} | {{ word_count | int }}字{% endif %}</p>
     <a href="javascript:history.back()">« 戻る</a>
     <hr>
     <div class="novel-content">

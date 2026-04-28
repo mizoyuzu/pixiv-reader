@@ -1,0 +1,22 @@
+{% extends "layout.html" %}
+{% block title %}おすすめ小説{% endblock %}
+{% block content %}
+    <h1>★ おすすめ小説</h1>
+    <a href="{{ url_for('index') }}">« ホームへ戻る</a>
+    <hr>
+
+    {% if novels %}
+        <ul class="novel-list">
+        {% for novel in novels %}
+            <li>
+                <a href="{{ url_for('novel', novel_id=novel.id) }}">{{ novel.title }}</a>
+                <div class="novel-meta">
+                    作者: {{ novel.userName }} | {{ novel.wordCount }}字
+                </div>
+            </li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p>おすすめ作品を取得できませんでした。</p>
+    {% endif %}
+{% endblock %}

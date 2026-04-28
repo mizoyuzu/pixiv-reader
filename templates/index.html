@@ -1,9 +1,17 @@
 {% extends "layout.html" %}
-{% block title %}検索{% endblock %}
+{% block title %}ホーム{% endblock %}
 {% block content %}
-    <h1>Pixiv小説検索</h1>
+    <h1>Pixiv小説ビューア</h1>
     <form action="{{ url_for('search') }}" method="get">
-        <input type="text" name="q" size="25" autofocus>
+        <input type="text" name="q" size="25" autofocus placeholder="キーワードを入力">
         <input type="submit" value="検索">
     </form>
+    <hr>
+    <ul class="nav-list">
+        <li><a href="{{ url_for('recommend') }}">★ おすすめ小説</a></li>
+        <li><a href="{{ url_for('ranking') }}">▲ ランキング（デイリー）</a></li>
+        <li><a href="{{ url_for('ranking', mode='weekly') }}">▲ ランキング（ウィークリー）</a></li>
+        <li><a href="{{ url_for('ranking', mode='monthly') }}">▲ ランキング（マンスリー）</a></li>
+        <li><a href="{{ url_for('ranking', mode='rookie') }}">▲ ランキング（新人）</a></li>
+    </ul>
 {% endblock %}
