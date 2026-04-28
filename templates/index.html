@@ -8,10 +8,10 @@
     </form>
     <hr>
     <ul class="nav-list">
-        <li><a href="{{ url_for('recommend') }}">★ おすすめ小説</a></li>
         <li><a href="{{ url_for('ranking') }}">▲ ランキング（デイリー）</a></li>
         <li><a href="{{ url_for('ranking', mode='weekly') }}">▲ ランキング（ウィークリー）</a></li>
         <li><a href="{{ url_for('ranking', mode='monthly') }}">▲ ランキング（マンスリー）</a></li>
         <li><a href="{{ url_for('ranking', mode='rookie') }}">▲ ランキング（新人）</a></li>
     </ul>
+    <p class="novel-meta">※ 小説ページに「関連作品」リンクがあります</p>
 {% endblock %}

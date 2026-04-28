@@ -3,11 +3,17 @@
 {% block content %}
     <h2>{{ title }}</h2>
     <p class="novel-meta">作者: {{ user_name }}{% if word_count %} | {{ word_count | int }}字{% endif %}</p>
+    {% if tags %}
+    <p class="novel-tags">
+        {% for tag in tags %}<span class="tag">{{ tag }}</span>{% endfor %}
+    </p>
+    {% endif %}
     <a href="javascript:history.back()">« 戻る</a>
     <hr>
     <div class="novel-content">
         {{ content|safe }}
     </div>
     <hr>
+    <p><a href="{{ url_for('related', novel_id=novel_id) }}">この小説の関連作品を見る »</a></p>
     <a href="javascript:history.back()">« 戻る</a>
 {% endblock %}

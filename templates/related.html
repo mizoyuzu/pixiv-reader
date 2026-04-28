@@ -1,0 +1,28 @@
+{% extends "layout.html" %}
+{% block title %}関連作品{% endblock %}
+{% block content %}
+    <h1>関連作品</h1>
+    <p class="novel-meta">「{{ source_title }}」に関連する小説</p>
+    <a href="{{ url_for('novel', novel_id=novel_id) }}">« 元の小説に戻る</a>
+    <hr>
+
+    {% if novels %}
+        <ul class="novel-list">
+        {% for novel in novels %}
+            <li>
+                <a href="{{ url_for('novel', novel_id=novel.id) }}">{{ novel.title }}</a>
+                <div class="novel-meta">
+                    作者: {{ novel.userName }} | {{ novel.wordCount }}字
+                </div>
+                {% if novel.tags %}
+                <p class="novel-tags">
+                    {% for tag in novel.tags %}<span class="tag">{{ tag }}</span>{% endfor %}
+                </p>
+                {% endif %}
+            </li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p>関連作品が見つかりませんでした。</p>
+    {% endif %}
+{% endblock %}

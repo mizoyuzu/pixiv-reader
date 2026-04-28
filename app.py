@@ -11,7 +11,7 @@ app = Flask(__name__)
 SEARCH_API_URL = "https://www.pixiv.net/ajax/search/novels/{}?word={}&order=date_d&mode=all&p={}"
 NOVEL_API_URL = "https://www.pixiv.net/ajax/novel/{}"
 RANKING_API_URL = "https://www.pixiv.net/ranking.php?mode={}&content=novel&format=json&p={}"
-RECOMMEND_API_URL = "https://www.pixiv.net/ajax/top/novel?mode=all"
+RELATED_API_URL = "https://www.pixiv.net/ajax/novel/{}/recommend/init?limit=18"
 
 HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36',
@@ -137,6 +137,10 @@ def novel(novel_id):
         raw_text = body.get('content', '')
         content = pixiv_to_html(raw_text)
 
+        # タグ一覧（body.tags.tags[].tag）
+        tags_raw = body.get('tags', {}).get('tags', [])
+        tags = [t['tag'] for t in tags_raw if 'tag' in t]
+
         if not content.strip():
             raise ValueError("本文コンテンツの取得に失敗しました。ログインが必要な作品の可能性があります。")
 
@@ -148,6 +152,8 @@ def novel(novel_id):
         title=title,
         user_name=user_name,
         word_count=word_count,
+        tags=tags,
+        novel_id=novel_id,
         content=content,
     )
 
@@ -194,36 +200,46 @@ def ranking():
     )
 
 
-@app.route('/recommend')
-def recommend():
-    """おすすめ小説一覧ページ"""
+@app.route('/novel/<novel_id>/related')
+def related(novel_id):
+    """小説の関連作品一覧ページ"""
+    # まず元の小説タイトルを取得
     try:
-        response = requests.get(RECOMMEND_API_URL, headers=HEADERS)
+        novel_resp = requests.get(NOVEL_API_URL.format(novel_id), headers=HEADERS)
+        novel_resp.raise_for_status()
+        novel_data = novel_resp.json()
+        source_title = novel_data['body'].get('title', '不明') if not novel_data.get('error') else '不明'
+    except Exception:
+        source_title = '不明'
+
+    api_url = RELATED_API_URL.format(novel_id)
+    try:
+        response = requests.get(api_url, headers=HEADERS)
         response.raise_for_status()
         data = response.json()
 
         if data.get('error'):
             return render_template('error.html', message=f"APIエラー: {data.get('message', '不明なエラー')}")
 
-        # thumbnails の novelIds と entities.novel から小説情報を組み立てる
-        thumbnails = data['body'].get('thumbnails', {})
-        novel_list_raw = thumbnails.get('novel', [])
-
         novels = []
-        for item in novel_list_raw:
+        for item in data['body'].get('recommendNovels', []):
             novels.append({
                 'id': str(item.get('id', '')),
                 'title': item.get('title', ''),
                 'userName': item.get('userName', ''),
-                # おすすめAPIはフィールド名が揺れるため両方チェック
                 'wordCount': item.get('characterCount', item.get('wordCount', 0)),
+                'tags': item.get('tags', []),
             })
 
     except Exception as e:
         traceback.print_exc()
-        return render_template('error.html', message=f"おすすめの取得中にエラーが発生しました: {e}")
+        return render_template('error.html', message=f"関連作品の取得中にエラーが発生しました: {e}")
 
-    return render_template('recommend.html', novels=novels)
+    return render_template('related.html',
+        novels=novels,
+        novel_id=novel_id,
+        source_title=source_title,
+    )
 
 
 if __name__ == '__main__':
