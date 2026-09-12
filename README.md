@@ -9,7 +9,6 @@ pip install -r requirements.txt
 ```
 
 実行:
-1. アプリケーションを起動します：
 ```bash
 python app.py
 ```
